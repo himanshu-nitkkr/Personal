@@ -6,12 +6,13 @@
 
 ## 📦 Companion documents (read in this order)
 
-1. **This file** — Where we are, what's been decided, what's pending
-2. **`Pay_on_Dispatch_Ecosystem_Deep_Dive.md`** — Strategic primer (problem, market, business model, competition, 10-15 yr outlook, barriers, risks)
-3. **`Pay_on_Dispatch_Unit_Economics_Walkthrough.md`** — Detailed walkthrough of the Excel financial model
-4. **`../data/PoD_Unit_Economics_Model.xlsx`** — The actual 7-sheet financial model
-5. **`../scripts/gen_pod_unit_economics.py`** — Python source that generates the Excel (edit `ASSUMPTIONS` dict and re-run)
-6. **`Working_Capital_Business_Opportunity_Analysis.md`** — Earlier 5-idea evaluation that informed our thinking
+1. **`Pay_on_Dispatch_Master_Briefing.md`** — **🎯 START HERE** — the single comprehensive briefing covering strategy + model + capital plan + risks + outlook, all in one place (~25 pages). Also available as Word: `Pay_on_Dispatch_Master_Briefing.docx`.
+2. **This file** — Where we are in the conversation, what's been decided, what's pending
+3. **`Pay_on_Dispatch_Ecosystem_Deep_Dive.md`** — Deeper strategic primer (problem, market, business model, competition, 10-15 yr outlook, barriers, risks)
+4. **`Pay_on_Dispatch_Unit_Economics_Walkthrough.md`** — Detailed walkthrough of the Excel financial model (every formula, sensitivity guide, iteration log)
+5. **`../data/PoD_Unit_Economics_Model.xlsx`** — The actual 7-sheet financial model
+6. **`../scripts/gen_pod_unit_economics.py`** — Python source that generates the Excel (edit `ASSUMPTIONS` dict and re-run)
+7. **`Working_Capital_Business_Opportunity_Analysis.md`** — Earlier 5-idea evaluation that informed our thinking
 
 ---
 
@@ -125,10 +126,10 @@ winget install --id Python.Python.3.12 -e --accept-source-agreements --accept-pa
 
 ## 💬 Suggested first message to new Copilot session
 
-> "Read these three files and then tell me where we are:
-> 1. `projectz/docs/Pay_on_Dispatch_Session_Resume.md`
-> 2. `projectz/docs/Pay_on_Dispatch_Ecosystem_Deep_Dive.md`
-> 3. `projectz/docs/Pay_on_Dispatch_Unit_Economics_Walkthrough.md`
+> "Read these files and then tell me where we are:
+> 1. `projectz/docs/Pay_on_Dispatch_Master_Briefing.md` (start here — single comprehensive briefing)
+> 2. `projectz/docs/Pay_on_Dispatch_Session_Resume.md` (this file — pending workstreams)
+> 3. `projectz/docs/Pay_on_Dispatch_Unit_Economics_Walkthrough.md` (model details — read if going deeper into Excel)
 >
 > After that, suggest the next step from the pending workstreams."
 
