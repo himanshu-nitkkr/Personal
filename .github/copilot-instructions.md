@@ -5,7 +5,7 @@
 
 ## Shortcuts
 - **"pull"** → `git pull origin main`
-- **"push"** → `git add -A && git commit -m "<auto-summary>" && git push origin main`
+- **"push"** → ask if user wants to distill current conversation. If yes, create a polished doc in the relevant project's `docs/` folder. Then `git add -A && git commit -m "<auto-summary>" && git push origin main`.
 - **"organize"** → invoke the organize skill at `.github/skills/personal-workspace/SKILL.md`
 
 ## Projects

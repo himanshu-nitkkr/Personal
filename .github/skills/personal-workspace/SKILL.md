@@ -12,7 +12,7 @@ Organizes the multi-project personal workspace (`c:\Users\himbhatia\Personal`) a
 | User says | Action |
 |-----------|--------|
 | **"pull"** | `git pull origin main` — fetch latest from GitHub |
-| **"push"** | `git add -A && git commit -m "<auto-summary>" && git push origin main` — stage, commit, push |
+| **"push"** | Distill current conversation → save doc → stage, commit, push (see Push Workflow below) |
 | **"organize"** | Run the full organize workflow (scan → classify → recommend → approve → execute) |
 | "clean up my workspace" | Same as "organize" |
 | "where should I put this file?" | Classify and suggest location |
@@ -79,6 +79,40 @@ Personal/
 ### Step 6: Confirm
 - Show final state as a tree view.
 - Note any paths updated inside scripts.
+
+## Push Workflow
+
+When user says **"push"**, execute these steps in order:
+
+### Step 1: Ask about Distill
+- Ask the user: "Want me to distill this conversation before pushing?"
+- Wait for explicit **yes** or **no**.
+- If **no**, skip to Step 3.
+- If **yes**, proceed to Step 2.
+
+### Step 2: Distill
+- Review the current conversation.
+- Identify the **project** the conversation belongs to (projectz, trading, or general) using classification keywords.
+- Create a polished markdown summary in `<project>/docs/` with the naming convention:
+  `<Topic_Snake_Case>_<YYYY-MM-DD>.md`
+  Example: `projectz/docs/Working_Capital_Business_Ideas_2026-05-02.md`
+- The distilled doc must include:
+  - **Title** and date
+  - **Problem/Context** — concise summary of what was discussed
+  - **Key Findings** — bullet points or table of main insights
+  - **Decisions Made** — what was decided, if anything
+  - **Open Questions** — unresolved items to pick up later
+  - **Next Steps** — concrete actions
+- Do NOT dump the raw conversation. Synthesize and distill.
+- If the conversation was trivial (e.g., just a quick question with a one-line answer), skip distill and go straight to Step 2.
+
+### Step 3: Commit & Push
+- `git add -A`
+- `git commit -m "<auto-summary of changes>"` — include the distilled doc name in the commit message
+- `git push origin main`
+
+### Step 4: Confirm
+- Show what was distilled and pushed.
 
 ## Important Rules
 - **NEVER move `.venv/`** or `.github/`.
