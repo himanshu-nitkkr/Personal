@@ -1,0 +1,55 @@
+# ============================================================
+# Nifty FnO Trading System — v1 Configuration
+# ============================================================
+# All tunable parameters in one place.
+# Edit values here. The system validates on startup.
+# ============================================================
+
+# --- Regime Detection ---
+regime:
+  daily_sma_period: 200
+  daily_ema_fast: 9
+  daily_ema_slow: 21
+  intraday_ema_period: 20           # used on 1hr, 15m, and 5m
+
+# --- Entry Logic (5m timeframe) ---
+entry:
+  pullback_buffer: 10               # points - how close to EMA(20) counts as pullback
+  entry_buffer: 20                  # points - distance below local low to trigger entry
+  death_wait: 10                    # candles - setup dies after EMA reclaim + N candles with no close below
+
+# --- Exit / Risk ---
+exit:
+  per_trade_sl: 5000                # INR - stop loss per trade
+  per_trade_target: 7500            # INR - profit target per trade (backtest range: 5000-10000)
+  daily_profit_target: 20000        # INR - stop trading for day when hit
+  max_daily_loss: 10000             # INR - stop trading for day when hit
+  max_tries: 2                      # max trade attempts per day
+
+# --- Position Sizing ---
+sizing:
+  lots: 4
+  lot_size: 65                      # current NSE Nifty lot size
+  # quantity is computed: lots x lot_size = 260
+
+# --- Strike Selection ---
+strike:
+  strike_gap: 50                    # Nifty strike interval in points
+  vix_high_threshold: 20            # VIX above this = high vol
+  vix_mid_threshold: 15             # VIX between mid and high = medium vol
+  otm_offset_high_vix: 250          # 5 strikes OTM when VIX > 20
+  otm_offset_mid_vix: 150           # 3 strikes OTM when VIX 15-20
+  otm_offset_low_vix: 0             # ATM when VIX < 15
+
+# --- Hedge ---
+hedge:
+  distance: 1000                    # points from sell strike
+  round_to_nearest: 1000            # round hedge strike to nearest N
+
+# --- No-Trade Rules ---
+no_trade:
+  days:
+    - "Wednesday"
+  blocked_dates:                    # manually maintained - add dates as YYYY-MM-DD
+    # - "2026-04-01"               # example: RBI policy
+    # - "2026-07-23"               # example: Union Budget

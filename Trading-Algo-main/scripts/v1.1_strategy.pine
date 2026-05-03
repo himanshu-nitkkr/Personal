@@ -1,0 +1,432 @@
+//@version=5
+strategy("Nifty FnO v1.1 - Regime + Rejection", overlay=true, default_qty_type=strategy.fixed, default_qty_value=260, initial_capital=500000, commission_type=strategy.commission.cash_per_order, commission_value=50)
+
+// ============================================================================
+// VERSION HISTORY
+// ============================================================================
+// v1.1 Changes (2026-03-20):
+//   1. Added CONTINUATION ENTRY — captures strong trend days where price stays
+//      below EMA(20) without ever crossing it. Activates after N consecutive
+//      candles below EMA. Entry on touch-and-reject from EMA(20).
+//   2. Fixed qty from 195 to 260 (4 lots x 65 qty/lot).
+//   3. Fixed pullback flag (sticky) and local low ordering bugs from v1.
+//
+// v1.0: Original — Candle 1 crossover + pullback + rejection + local low break.
+// ============================================================================
+
+// ============================================================================
+// INPUTS
+// ============================================================================
+
+// Regime
+g_regime        = "Regime Detection"
+daily_sma_len   = input.int(200, "Daily SMA Period", group=g_regime)
+daily_ema_fast  = input.int(9, "Daily EMA Fast", group=g_regime)
+daily_ema_slow  = input.int(21, "Daily EMA Slow", group=g_regime)
+intra_ema_len   = input.int(20, "Intraday EMA Period (1hr/15m/5m)", group=g_regime)
+
+// Entry — Crossover (original v1)
+g_entry         = "Entry Logic — Crossover"
+pullback_buffer = input.float(10.0, "Pullback Buffer (pts)", group=g_entry)
+entry_buffer    = input.float(20.0, "Entry Buffer below Local Low (pts)", group=g_entry)
+death_wait      = input.int(10, "Death Wait (candles after EMA reclaim)", group=g_entry)
+
+// Entry — Continuation (v1.1)
+g_cont          = "Entry Logic — Continuation"
+cont_min_bars   = input.int(10, "Min candles below EMA for continuation", group=g_cont, minval=3)
+cont_enabled    = input.bool(true, "Enable Continuation Entry", group=g_cont)
+
+// Exit
+g_exit          = "Exit / Risk"
+per_trade_sl    = input.float(5000, "Per-Trade Stop Loss (INR)", group=g_exit)
+per_trade_tp    = input.float(7500, "Per-Trade Target (INR)", group=g_exit)
+daily_target    = input.float(20000, "Daily Profit Target (INR)", group=g_exit)
+max_daily_loss  = input.float(10000, "Max Daily Loss (INR)", group=g_exit)
+max_tries       = input.int(2, "Max Tries Per Day", group=g_exit)
+
+// No-Trade
+g_notrade       = "No-Trade Rules"
+no_wednesday    = input.bool(true, "No Trading on Wednesday", group=g_notrade)
+
+// Display
+g_display       = "Display"
+show_regime     = input.bool(true, "Show Regime Background", group=g_display)
+show_ema5m      = input.bool(true, "Show 5m EMA(20)", group=g_display)
+show_signals    = input.bool(true, "Show Entry Signals", group=g_display)
+
+// ============================================================================
+// MULTI-TIMEFRAME REGIME DETECTION
+// ============================================================================
+
+// Daily regime
+daily_close     = request.security(syminfo.tickerid, "D", close)
+daily_sma200    = request.security(syminfo.tickerid, "D", ta.sma(close, daily_sma_len))
+daily_ema9      = request.security(syminfo.tickerid, "D", ta.ema(close, daily_ema_fast))
+daily_ema21     = request.security(syminfo.tickerid, "D", ta.ema(close, daily_ema_slow))
+
+daily_bear      = daily_close < daily_sma200 and daily_ema9 < daily_ema21
+daily_bull      = daily_close > daily_sma200 and daily_ema9 > daily_ema21
+
+// 1hr regime
+hr_close        = request.security(syminfo.tickerid, "60", close)
+hr_ema20        = request.security(syminfo.tickerid, "60", ta.ema(close, intra_ema_len))
+
+hr_bear         = hr_close < hr_ema20
+hr_bull         = hr_close > hr_ema20
+
+// 15m regime
+m15_close       = request.security(syminfo.tickerid, "15", close)
+m15_ema20       = request.security(syminfo.tickerid, "15", ta.ema(close, intra_ema_len))
+
+m15_bear        = m15_close < m15_ema20
+m15_bull        = m15_close > m15_ema20
+
+// Combined regime
+strong_bear     = daily_bear and hr_bear and m15_bear
+strong_bull     = daily_bull and hr_bull and m15_bull
+
+// ============================================================================
+// 5M EMA FOR ENTRY LOGIC
+// ============================================================================
+
+ema20_5m        = ta.ema(close, intra_ema_len)
+
+// ============================================================================
+// NO-TRADE FILTER
+// ============================================================================
+
+is_wednesday    = dayofweek == dayofweek.wednesday
+no_trade_day    = no_wednesday and is_wednesday
+
+// ============================================================================
+// DAILY TRADE COUNTER & P&L TRACKER
+// ============================================================================
+
+var int     tries_today     = 0
+var float   daily_pnl       = 0.0
+var bool    daily_locked     = false
+
+// Reset at start of new day
+new_day = ta.change(time("D")) != 0
+if new_day
+    tries_today     := 0
+    daily_pnl       := 0.0
+    daily_locked    := false
+
+// Check daily limits
+daily_limit_hit = daily_locked or daily_pnl >= daily_target or daily_pnl <= -max_daily_loss or tries_today >= max_tries
+if daily_pnl >= daily_target or daily_pnl <= -max_daily_loss
+    daily_locked := true
+
+// ============================================================================
+// CONSECUTIVE BARS BELOW/ABOVE EMA COUNTER (for continuation entry)
+// ============================================================================
+
+var int bars_below_ema = 0
+var int bars_above_ema = 0
+
+if close < ema20_5m
+    bars_below_ema += 1
+    bars_above_ema := 0
+else if close > ema20_5m
+    bars_above_ema += 1
+    bars_below_ema := 0
+else
+    bars_below_ema := 0
+    bars_above_ema := 0
+
+// ============================================================================
+// BEAR ENTRY STATE MACHINE — CROSSOVER (original v1)
+// ============================================================================
+
+var int     bear_state          = 0     // 0=inactive, 1=setup active, 2=signal to enter
+var float   bear_local_low      = na
+var int     bear_death_counter  = 0
+var bool    bear_above_ema      = false
+var bool    bear_had_pullback   = false
+
+bear_candle1 = open > ema20_5m and close < ema20_5m
+
+if bear_state == 0
+    if bear_candle1 and strong_bear and not no_trade_day and not daily_limit_hit
+        bear_state          := 1
+        bear_local_low      := low
+        bear_death_counter  := 0
+        bear_above_ema      := false
+        bear_had_pullback   := false
+
+else if bear_state == 1
+    if high >= ema20_5m - pullback_buffer
+        bear_had_pullback := true
+
+    if close > ema20_5m
+        if not bear_above_ema
+            bear_above_ema      := true
+            bear_death_counter  := 0
+        bear_death_counter += 1
+    else
+        bear_above_ema      := false
+        bear_death_counter  := 0
+
+    if bear_above_ema and bear_death_counter >= death_wait
+        bear_state := 0
+
+    if low < bear_local_low - entry_buffer and bear_had_pullback
+        bear_state := 2
+
+    bear_local_low := math.min(bear_local_low, low)
+
+// ============================================================================
+// BEAR CONTINUATION ENTRY (v1.1)
+// ============================================================================
+// Price has been below EMA(20) for cont_min_bars+ candles without a crossover.
+// A candle touches/approaches EMA(20) from below, then rejects (closes below).
+// Entry on break of that rejection candle's low - entry_buffer.
+
+var int     bear_cont_state     = 0     // 0=inactive, 1=saw rejection, 2=signal
+var float   bear_cont_rej_low   = na
+
+bear_cont_qualified = cont_enabled and strong_bear and not no_trade_day and not daily_limit_hit and bars_below_ema >= cont_min_bars and bear_state == 0  // only if crossover setup is not active
+
+// Rejection: candle high reaches near EMA from below, candle closes below EMA
+bear_cont_rejection = bear_cont_qualified and high >= ema20_5m - pullback_buffer and close < ema20_5m
+
+if bear_cont_state == 0
+    if bear_cont_rejection
+        bear_cont_state     := 1
+        bear_cont_rej_low   := low
+
+else if bear_cont_state == 1
+    // If price closes above EMA, cancel this continuation attempt
+    if close > ema20_5m
+        bear_cont_state := 0
+    // Entry trigger: break below rejection candle low - buffer
+    else if low < bear_cont_rej_low - entry_buffer
+        bear_cont_state := 2
+    // Update rejection low if a new rejection candle forms (lower low)
+    else if bear_cont_rejection
+        bear_cont_rej_low := math.min(bear_cont_rej_low, low)
+
+// ============================================================================
+// BULL ENTRY STATE MACHINE — CROSSOVER (original v1)
+// ============================================================================
+
+var int     bull_state          = 0
+var float   bull_local_high     = na
+var int     bull_death_counter  = 0
+var bool    bull_below_ema      = false
+var bool    bull_had_pullback   = false
+
+bull_candle1 = open < ema20_5m and close > ema20_5m
+
+if bull_state == 0
+    if bull_candle1 and strong_bull and not no_trade_day and not daily_limit_hit
+        bull_state          := 1
+        bull_local_high     := high
+        bull_death_counter  := 0
+        bull_below_ema      := false
+        bull_had_pullback   := false
+
+else if bull_state == 1
+    if low <= ema20_5m + pullback_buffer
+        bull_had_pullback := true
+
+    if close < ema20_5m
+        if not bull_below_ema
+            bull_below_ema      := true
+            bull_death_counter  := 0
+        bull_death_counter += 1
+    else
+        bull_below_ema      := false
+        bull_death_counter  := 0
+
+    if bull_below_ema and bull_death_counter >= death_wait
+        bull_state := 0
+
+    if high > bull_local_high + entry_buffer and bull_had_pullback
+        bull_state := 2
+
+    bull_local_high := math.max(bull_local_high, high)
+
+// ============================================================================
+// BULL CONTINUATION ENTRY (v1.1)
+// ============================================================================
+
+var int     bull_cont_state     = 0
+var float   bull_cont_rej_high  = na
+
+bull_cont_qualified = cont_enabled and strong_bull and not no_trade_day and not daily_limit_hit and bars_above_ema >= cont_min_bars and bull_state == 0
+
+bull_cont_rejection = bull_cont_qualified and low <= ema20_5m + pullback_buffer and close > ema20_5m
+
+if bull_cont_state == 0
+    if bull_cont_rejection
+        bull_cont_state     := 1
+        bull_cont_rej_high  := high
+
+else if bull_cont_state == 1
+    if close < ema20_5m
+        bull_cont_state := 0
+    else if high > bull_cont_rej_high + entry_buffer
+        bull_cont_state := 2
+    else if bull_cont_rejection
+        bull_cont_rej_high := math.max(bull_cont_rej_high, high)
+
+// ============================================================================
+// TRADE EXECUTION
+// ============================================================================
+
+// Bear crossover entry
+if bear_state == 2 and strategy.position_size == 0 and not daily_limit_hit
+    strategy.entry("Bear", strategy.short)
+    tries_today += 1
+    bear_state := 0
+    bear_cont_state := 0  // cancel continuation if crossover fires
+
+// Bear continuation entry
+if bear_cont_state == 2 and strategy.position_size == 0 and not daily_limit_hit
+    strategy.entry("Bear-C", strategy.short)
+    tries_today += 1
+    bear_cont_state := 0
+
+// Bull crossover entry
+if bull_state == 2 and strategy.position_size == 0 and not daily_limit_hit
+    strategy.entry("Bull", strategy.long)
+    tries_today += 1
+    bull_state := 0
+    bull_cont_state := 0
+
+// Bull continuation entry
+if bull_cont_state == 2 and strategy.position_size == 0 and not daily_limit_hit
+    strategy.entry("Bull-C", strategy.long)
+    tries_today += 1
+    bull_cont_state := 0
+
+// ============================================================================
+// EXIT LOGIC
+// ============================================================================
+
+// Convert INR targets to Nifty point movement
+// 260 qty * N points = INR target → N = INR target / 260
+qty             = 260.0
+sl_pts          = per_trade_sl / qty    // ~19.2 points for 5000 INR
+tp_pts          = per_trade_tp / qty    // ~28.8 points for 7500 INR
+
+// Track entry price for explicit stop/limit calculation
+var float entry_price = na
+if strategy.position_size != 0 and strategy.position_size[1] == 0
+    entry_price := strategy.opentrades.entry_price(0)
+
+if strategy.position_size < 0  // Short positions
+    float sl_price = entry_price + sl_pts
+    float tp_price = entry_price - tp_pts
+    strategy.exit("Bear Exit", "Bear", stop=sl_price, limit=tp_price)
+    strategy.exit("Bear-C Exit", "Bear-C", stop=sl_price, limit=tp_price)
+
+if strategy.position_size > 0  // Long positions
+    float sl_price = entry_price - sl_pts
+    float tp_price = entry_price + tp_pts
+    strategy.exit("Bull Exit", "Bull", stop=sl_price, limit=tp_price)
+    strategy.exit("Bull-C Exit", "Bull-C", stop=sl_price, limit=tp_price)
+
+// Track daily P&L from closed trades
+if strategy.closedtrades > 0
+    last_trade_pnl = strategy.closedtrades.profit(strategy.closedtrades - 1)
+    if ta.change(strategy.closedtrades) > 0
+        daily_pnl += last_trade_pnl
+
+// Force close if daily limits hit mid-trade
+if daily_locked and strategy.position_size != 0
+    strategy.close_all("Daily Limit Hit")
+
+// ============================================================================
+// VISUAL PLOTTING
+// ============================================================================
+
+// Regime background
+regime_color = strong_bear ? color.new(color.red, 90) : strong_bull ? color.new(color.green, 90) : color.new(color.gray, 95)
+bgcolor(show_regime ? regime_color : na, title="Regime Background")
+
+// 5m EMA
+plot(show_ema5m ? ema20_5m : na, "EMA(20) 5m", color=color.orange, linewidth=2)
+
+// Bear local low tracking line (crossover setup)
+plot(bear_state == 1 ? bear_local_low : na, "Bear Local Low", color=color.red, style=plot.style_linebr, linewidth=1)
+
+// Bear continuation rejection low
+plot(bear_cont_state == 1 ? bear_cont_rej_low : na, "Bear Cont Rej Low", color=color.fuchsia, style=plot.style_linebr, linewidth=1)
+
+// Bull local high tracking line (crossover setup)
+plot(bull_state == 1 ? bull_local_high : na, "Bull Local High", color=color.green, style=plot.style_linebr, linewidth=1)
+
+// Bull continuation rejection high
+plot(bull_cont_state == 1 ? bull_cont_rej_high : na, "Bull Cont Rej High", color=color.lime, style=plot.style_linebr, linewidth=1)
+
+// Entry signals — crossover
+plotshape(show_signals and bear_state == 2, "Bear Entry", shape.triangledown, location.abovebar, color.red, size=size.small)
+plotshape(show_signals and bull_state == 2, "Bull Entry", shape.triangleup, location.belowbar, color.green, size=size.small)
+
+// Entry signals — continuation (different shape to distinguish)
+plotshape(show_signals and bear_cont_state == 2, "Bear Cont Entry", shape.arrowdown, location.abovebar, color.fuchsia, size=size.small)
+plotshape(show_signals and bull_cont_state == 2, "Bull Cont Entry", shape.arrowup, location.belowbar, color.lime, size=size.small)
+
+// Candle 1 markers (crossover only)
+plotshape(show_signals and bear_candle1 and strong_bear and bear_state[1] == 0 and not no_trade_day and not daily_limit_hit, "Bear Candle 1", shape.xcross, location.abovebar, color.new(color.red, 50), size=size.tiny)
+plotshape(show_signals and bull_candle1 and strong_bull and bull_state[1] == 0 and not no_trade_day and not daily_limit_hit, "Bull Candle 1", shape.xcross, location.belowbar, color.new(color.green, 50), size=size.tiny)
+
+// ============================================================================
+// INFO TABLE
+// ============================================================================
+
+var table info = table.new(position.top_right, 2, 12, bgcolor=color.new(color.black, 80), border_width=1)
+
+if barstate.islast
+    regime_text = strong_bear ? "STRONG BEAR" : strong_bull ? "STRONG BULL" : "MIXED (NO TRADE)"
+    regime_col  = strong_bear ? color.red : strong_bull ? color.green : color.gray
+
+    table.cell(info, 0, 0, "Regime", text_color=color.white, text_size=size.small)
+    table.cell(info, 1, 0, regime_text, text_color=regime_col, text_size=size.small)
+
+    table.cell(info, 0, 1, "Daily", text_color=color.white, text_size=size.small)
+    table.cell(info, 1, 1, daily_bear ? "BEAR" : daily_bull ? "BULL" : "MIXED", text_color=daily_bear ? color.red : daily_bull ? color.green : color.gray, text_size=size.small)
+
+    table.cell(info, 0, 2, "1hr", text_color=color.white, text_size=size.small)
+    table.cell(info, 1, 2, hr_bear ? "BEAR" : hr_bull ? "BULL" : "MIXED", text_color=hr_bear ? color.red : hr_bull ? color.green : color.gray, text_size=size.small)
+
+    table.cell(info, 0, 3, "15m", text_color=color.white, text_size=size.small)
+    table.cell(info, 1, 3, m15_bear ? "BEAR" : m15_bull ? "BULL" : "MIXED", text_color=m15_bear ? color.red : m15_bull ? color.green : color.gray, text_size=size.small)
+
+    table.cell(info, 0, 4, "5m EMA(20)", text_color=color.white, text_size=size.small)
+    table.cell(info, 1, 4, str.tostring(ema20_5m, "#.##"), text_color=color.orange, text_size=size.small)
+
+    // Crossover setup status
+    setup_text = bear_state == 1 ? "BEAR XOVER ACTIVE" : bull_state == 1 ? "BULL XOVER ACTIVE" : "NO XOVER SETUP"
+    setup_col  = bear_state == 1 ? color.red : bull_state == 1 ? color.green : color.gray
+    table.cell(info, 0, 5, "Xover Setup", text_color=color.white, text_size=size.small)
+    table.cell(info, 1, 5, setup_text, text_color=setup_col, text_size=size.small)
+
+    // Continuation setup status
+    cont_text = bear_cont_state == 1 ? "BEAR CONT ACTIVE" : bull_cont_state == 1 ? "BULL CONT ACTIVE" : "NO CONT SETUP"
+    cont_col  = bear_cont_state == 1 ? color.fuchsia : bull_cont_state == 1 ? color.lime : color.gray
+    table.cell(info, 0, 6, "Cont Setup", text_color=color.white, text_size=size.small)
+    table.cell(info, 1, 6, cont_text, text_color=cont_col, text_size=size.small)
+
+    // Bars below/above EMA
+    ema_bars_text = bars_below_ema > 0 ? str.tostring(bars_below_ema) + " below" : bars_above_ema > 0 ? str.tostring(bars_above_ema) + " above" : "0"
+    table.cell(info, 0, 7, "Bars vs EMA", text_color=color.white, text_size=size.small)
+    table.cell(info, 1, 7, ema_bars_text, text_color=color.white, text_size=size.small)
+
+    // Local level
+    ll_text = bear_state == 1 ? str.tostring(bear_local_low, "#.##") : bear_cont_state == 1 ? str.tostring(bear_cont_rej_low, "#.##") : bull_state == 1 ? str.tostring(bull_local_high, "#.##") : bull_cont_state == 1 ? str.tostring(bull_cont_rej_high, "#.##") : "-"
+    table.cell(info, 0, 8, "Local Lvl", text_color=color.white, text_size=size.small)
+    table.cell(info, 1, 8, ll_text, text_color=color.white, text_size=size.small)
+
+    // Daily stats
+    table.cell(info, 0, 9, "Tries Today", text_color=color.white, text_size=size.small)
+    table.cell(info, 1, 9, str.tostring(tries_today) + " / " + str.tostring(max_tries), text_color=color.white, text_size=size.small)
+
+    table.cell(info, 0, 10, "Daily PnL", text_color=color.white, text_size=size.small)
+    table.cell(info, 1, 10, str.tostring(daily_pnl, "#.##"), text_color=daily_pnl >= 0 ? color.green : color.red, text_size=size.small)
+
+    table.cell(info, 0, 11, "Day Locked", text_color=color.white, text_size=size.small)
+    table.cell(info, 1, 11, daily_locked or no_trade_day ? "YES" : "NO", text_color=daily_locked or no_trade_day ? color.red : color.green, text_size=size.small)

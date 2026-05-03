@@ -1,0 +1,17 @@
+# Secrets & tokens
+data/.fyers_token.json
+*.secret
+*.key
+
+# Data files (too large for git)
+data/spot/
+data/vix/
+data/options/
+
+# Python
+__pycache__/
+*.pyc
+.env
+
+# Claude memory (personal)
+.claude/

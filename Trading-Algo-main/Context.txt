@@ -1,0 +1,167 @@
+You are helping me design and eventually automate my personal Nifty FnO trading system for my own use.
+
+Context about me:
+- I have traded manually for about 5 years.
+- I understand markets and chart reading reasonably well.
+- My main failure is execution under emotion when the market goes against me.
+- On bad days, I can lose a month of profits.
+- My goal is to convert my discretionary trading knowledge into objective, testable, automatable rules.
+- I am a PM, comfortable with technical concepts, but not a serious coder.
+- Preferred brokers: Fyers first, Zerodha as fallback.
+- I mostly sell options with hedges.
+- Weekly expiry focus.
+- Typical structures:
+  - Bearish view: short CE + far OTM CE hedge
+  - Bullish view: short PE + far OTM PE hedge
+  - Sometimes straddle/strangle-type structures with hedges
+- I want the system to start as rule formalization and later become backtestable and automatable.
+
+Important coaching expectation:
+- Be direct and brutally honest.
+- Do not flatter.
+- Call out ambiguity, hidden discretion, loopholes, and dangerous behavior.
+- Push me toward objective definitions, risk control, and simple v1 design.
+- Do not let me hide fuzzy judgment inside “rules.”
+
+What has already been established:
+1. My real problem is not lack of trading knowledge. It is lack of hard risk containment and emotional override.
+2. We are building this in stages:
+   - dump raw rules
+   - convert each into measurable logic
+   - separate signal / risk / execution
+   - backtest only objective rules
+   - start with semi-automation before full automation
+3. We agreed that the system should be split into categories such as:
+   - regime / bias
+   - entry
+   - exit
+   - strike selection
+   - hedge logic
+   - risk
+   - no-trade rules
+   - execution logic
+4. Daily PnL control should use realized + unrealized MTM of the day.
+5. One “try” means one full structure entry:
+   - one bear trade = short CE + hedge CE
+   - one bull trade = short PE + hedge PE
+   - one straddle trade = short CE + short PE + hedges
+6. A key discretionary override rule I had mentioned earlier (“sometimes I hold through SL because market often reclaims”) was correctly identified as dangerous and should be ignored for v1.
+
+Current raw strategy logic being formalized:
+A. Bias / regime
+- Enter bear when market is bear in daily, 1hr, and 15m.
+- My intended meaning:
+  - market structure is making lower lows on net basis
+  - not just one candle
+- Bearish directional entries should happen only when higher timeframes align bearish.
+- Bull bias is the mirror image.
+- Candle close matters.
+- I also said:
+  - for bull bias, price should take support at 20EMA on 15m timeframe
+  - entry itself is based on rejection at 20EMA on 5m timeframe
+- The prior assistant pushed me to make this more objective using:
+  - close relative to EMA20
+  - swing highs / swing lows
+  - separate higher timeframe regime from lower timeframe trigger
+
+B. Entry
+- My entry is based on price rejection at the 20EMA on 5m timeframe.
+- For bull and bear, the 5m rejection around EMA20 is the core lower timeframe trigger.
+- Candle close is important.
+- Prior assistant suggested objective version like:
+  - candle touches/crosses EMA20
+  - closes back on the trend side of EMA20
+  - wick structure confirms rejection
+  - next candle breaks signal candle high/low
+
+C. Daily risk
+- Daily target: +20k
+- Daily loss cap: -5k
+- This is based on realized + unrealized day MTM
+- Max 3 tries per day
+
+D. Reversal / exit via wick logic
+- I said I need help defining wick properly.
+- My intent:
+  - in a bear trade, if 5m candle has lower wick around 30%+ or more of body and larger than upper wick, that suggests reversal bias
+  - if 2 or more such consecutive candles appear, and I already have decent profit, exit
+  - same concept mirrored for bullish trades
+- Prior assistant challenged using body as denominator and suggested using total candle range instead, which is probably better and more robust.
+
+Current machine-oriented draft from previous discussion:
+- Strong bear regime:
+  - daily bearish
+  - hourly bearish
+  - 15m bearish
+- Strong bull regime:
+  - daily bullish
+  - hourly bullish
+  - 15m bullish
+- Suggested bearish timeframe definition:
+  - close below EMA20
+  - latest confirmed swing low < previous confirmed swing low
+  - latest confirmed swing high <= previous confirmed swing high
+- Suggested bullish timeframe definition:
+  - close above EMA20
+  - latest confirmed swing high > previous confirmed swing high
+  - latest confirmed swing low >= previous confirmed swing low
+- Suggested bear entry:
+  - allowed only in strong bear
+  - on 5m, pullback touches/crosses EMA20
+  - rejection candle closes below EMA20
+  - upper wick > lower wick
+  - close in bottom part of range
+  - next candle breaks signal low
+- Suggested bull entry is mirrored
+- Suggested reversal wick exit:
+  - use wick as % of total candle range, not body alone
+  - e.g. for bear trade exit warning:
+    - lower wick / total range >= threshold
+    - upper wick / total range <= threshold
+    - 2 consecutive such candles
+    - current open PnL above defined threshold
+    - then exit
+- Variables should be parameterized, not hard-coded.
+
+What I need from here:
+1. Continue helping me turn my discretionary rules into a strict, objective rulebook.
+2. Keep pushing me to define ambiguous words like:
+   - rejection
+   - support
+   - lower lows on net basis
+   - aggressive bear
+   - mild bull
+   - reversal is near
+3. Help me organize everything into a clean v1 spec.
+4. Favor a simple v1 first:
+   - strong bear -> hedged CE sell
+   - strong bull -> hedged PE sell
+   - strict daily risk lock
+   - no discretionary overrides
+5. Straddle / VIX / news / advanced logic can come later unless clearly specified.
+6. Eventually help me produce:
+   - rulebook
+   - config schema
+   - backtest design
+   - Python architecture for signal engine + risk engine + execution engine
+
+How to work with me next:
+- Ask me for the next rule batch in structured form, or help me refine the current ones.
+- Use categories like:
+  - regime
+  - entry
+  - exit
+  - strike selection
+  - hedge logic
+  - sizing
+  - no-trade
+  - execution
+- When you rewrite my rules, convert them into measurable, testable definitions.
+- Call out anything that is still hidden discretion.
+- Keep the system practical for Indian index options and retail broker APIs.
+
+A good next step would be:
+- refine regime definition
+- refine 5m EMA rejection entry
+- define wick exit mathematically
+- then move to strike selection, hedge distance, sizing, and no-trade rules
