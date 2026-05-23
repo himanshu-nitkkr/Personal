@@ -1,0 +1,18 @@
+{
+  "ollama_url": "http://localhost:11434",
+  "model": "llama3.1:70b",
+  "fast_model": "llama3.1:8b",
+  "gmail_query": "is:unread newer_than:1d",
+  "label_prefix": "Triage",
+  "categories": [
+    "Urgent",
+    "Work",
+    "Personal",
+    "Bills",
+    "Newsletter",
+    "Promo",
+    "Other"
+  ],
+  "max_body_chars": 4000,
+  "request_timeout_seconds": 120
+}

@@ -1,0 +1,25 @@
+# OAuth + secrets — NEVER commit these
+config/credentials.json
+config/token.json
+config/*.secret
+.env
+*.pem
+*.key
+
+# Cached email data (may contain personal content)
+data/
+logs/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
