@@ -1,4 +1,4 @@
-# ProjectA — Grader v1
+# ProjectPMPrep — Grader v1
 
 The AI grader for "Quick Practice" mode. It takes an AI PM interview question and a candidate's spoken answer (transcribed) and returns scores, gaps, and a model answer.
 

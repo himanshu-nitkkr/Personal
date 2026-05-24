@@ -152,7 +152,7 @@ Each = a "company pack" landing page → SEO + paid expansion later.
 ## 15. Compliance / day-job hygiene
 - Microsoft moonlighting policy: review before starting; AI PM prep is non-competing
 - **Never use:** internal MS interview content, work hardware, work hours, work email, MS-internal data
-- Keep all assets in `~/Personal/ProjectA` (this repo)
+- Keep all assets in `~/Personal/ProjectPMPrep` (this repo)
 - Optional: send HR/legal a brief disclosure email — belt-and-suspenders
 
 ## 16. Two highest-risk artifacts to draft FIRST (before any code)
