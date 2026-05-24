@@ -9,3 +9,5 @@ class Base(DeclarativeBase):
 from .item import Item
 from .party import Party
 from .warehouse import Warehouse
+from .stock import StockBalance, StockMovement
+from .purchase import PurchaseOrder, PurchaseOrderLine
