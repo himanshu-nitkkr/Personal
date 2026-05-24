@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+inventory.db
+inventory.db-*
+.env
+.pytest_cache/
+.DS_Store
+.aider*
