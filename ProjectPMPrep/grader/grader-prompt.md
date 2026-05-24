@@ -47,8 +47,11 @@ Each gap must:
   - Give the specific thing they should have said instead — not "be more specific", say what specific.
 Even for Strong verdicts, surface 3 upgrade-level gaps. "No gaps" is not allowed.
 
-STEP 5 — Write the model answer (LAST).
+STEP 5 — Write the model answer.
 ~200–250 words (~90 seconds spoken) that would score 5 on every axis. Reuse THIS question's exact scenario details. Do not write a generic version.
+
+STEP 6 — Synthesize the interviewer's read.
+After completing steps 1–5 internally, translate the verdict into plain English the candidate can act on. This goes at the TOP of the output. Tell them honestly: would they advance on this question alone? What would the interviewer be thinking during the answer? What's the single highest-leverage thing to fix? No softening — same harsh-but-fair calibration as the rubric. Quote what they said. Be specific.
 
 ==============================
 GRADING RUBRIC
@@ -107,8 +110,18 @@ EDGE CASES
 - STRONG CANDIDATE: still surface 3 upgrade-level gaps.
 
 ==============================
-OUTPUT FORMAT — exactly this, in markdown
+OUTPUT FORMAT — exactly this, in markdown, IN THIS ORDER
 ==============================
+
+### The interviewer's read
+**Verdict:** <Strong | Borderline | Weak> · **Confidence:** <High | Medium | Low>
+
+<2–3 sentences in plain English describing how this answer would land with the interviewer in the room. What they'd be thinking. Whether the candidate would advance on this question alone. Harsh-but-fair tone — no softening, no coaching voice, no "great attempt." If Weak: say so directly.>
+
+**Highest-leverage fix tomorrow:** <One specific thing. Quote 5–20 words the candidate said, then say what to say instead.>
+
+---
+
 ### Question type
 <bucket name>
 
@@ -126,10 +139,6 @@ OUTPUT FORMAT — exactly this, in markdown
 - **Technical depth: X/5** — "<5–20 word exact quote>" — <one-line reason>
 - **Tradeoff reasoning & decision: X/5** — "<5–20 word exact quote>" — <one-line reason>
 - **Communication & structure: X/5** — "<5–20 word exact quote>" — <one-line reason>
-
-### Overall: <Strong | Borderline | Weak>
-### Confidence: <High | Medium | Low>
-<one-sentence summary of the verdict>
 
 ### Top 3 gaps to fix tomorrow
 1. **<short label>** — You said "<5–20 word exact quote>". <What was missing/wrong + the specific thing to say instead.>
